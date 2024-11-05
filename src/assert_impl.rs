@@ -3,8 +3,8 @@
 /// Related:
 /// - [`assert_impl_any!`]
 /// - [`assert_impl_all!`]
-/// - [`assert_impl_not_all!`]
-/// - [`assert_impl_not_any!`]
+/// - [`assert_not_impl_all!`]
+/// - [`assert_not_impl_any!`]
 ///
 /// # Examples
 ///
@@ -51,8 +51,8 @@
 ///
 /// [`assert_impl_any!`]:     macro.assert_impl_any.html
 /// [`assert_impl_all!`]:     macro.assert_impl_all.html
-/// [`assert_impl_not_all!`]: macro.assert_not_impl_all.html
-/// [`assert_impl_not_any!`]: macro.assert_not_impl_any.html
+/// [`assert_not_impl_all!`]: macro.assert_not_impl_all.html
+/// [`assert_not_impl_any!`]: macro.assert_not_impl_any.html
 #[macro_export]
 macro_rules! assert_impl_one {
     ($x:ty: $($t:path),+ $(,)?) => {
@@ -84,7 +84,7 @@ macro_rules! assert_impl_one {
 
 /// Asserts that the type implements _all_ of the given traits.
 ///
-/// See [`assert_impl_not_all!`] for achieving the opposite effect.
+/// See [`assert_not_impl_all!`] for achieving the opposite effect.
 ///
 /// # Examples
 ///
@@ -105,20 +105,24 @@ macro_rules! assert_impl_one {
 /// assert_impl_all!(*const u8: Send);
 /// ```
 ///
-/// [`assert_impl_not_all!`]: macro.assert_not_impl_all.html
+/// [`assert_not_impl_all!`]: macro.assert_not_impl_all.html
 /// [`Send`]: https://doc.rust-lang.org/std/marker/trait.Send.html
 /// [`Sync`]: https://doc.rust-lang.org/std/marker/trait.Sync.html
 /// [blanket]: https://doc.rust-lang.org/book/ch10-02-traits.html#using-trait-bounds-to-conditionally-implement-methods
-#[macro_export(local_inner_macros)]
+#[macro_export]
 macro_rules! assert_impl_all {
-    ($ty:ty: $($traits:path),+ $(,)?) => {
-        assert_impl!($ty: $( ($traits) )&+);
+    ($type:ty: $($trait:path),+ $(,)?) => {
+        const _: fn() = || {
+            // Only callable when `$type` implements all traits in `$($trait)+`.
+            fn assert_impl_all<T: ?Sized $(+ $trait)+>() {}
+            assert_impl_all::<$type>();
+        };
     };
 }
 
 /// Asserts that the type implements _any_ of the given traits.
 ///
-/// See [`assert_impl_not_any!`] for achieving the opposite effect.
+/// See [`assert_not_impl_any!`] for achieving the opposite effect.
 ///
 /// # Examples
 ///
@@ -146,13 +150,64 @@ macro_rules! assert_impl_all {
 /// assert_impl_any!(*const u8: Send, Sync);
 /// ```
 ///
-/// [`assert_impl_not_any!`]: macro.assert_not_impl_any.html
+/// [`assert_not_impl_any!`]: macro.assert_not_impl_any.html
 /// [`Send`]: https://doc.rust-lang.org/std/marker/trait.Send.html
 /// [`Sync`]: https://doc.rust-lang.org/std/marker/trait.Sync.html
-#[macro_export(local_inner_macros)]
+#[macro_export]
 macro_rules! assert_impl_any {
-    ($ty:ty: $($traits:path),+ $(,)?) => {
-        assert_impl!($ty: $( ($traits) )|+);
+    ($x:ty: $($t:path),+ $(,)?) => {
+        const _: fn() = || {
+            use $crate::_core::marker::PhantomData;
+            use $crate::_core::ops::Deref;
+
+            // Fallback to use as the first iterative assignment to `previous`.
+            let previous = AssertImplAnyFallback;
+            struct AssertImplAnyFallback;
+
+            // Ensures that blanket traits can't impersonate the method. This
+            // prevents a false positive attack where---if a blanket trait is in
+            // scope that has `_static_assertions_impl_any`---the macro will
+            // compile when it shouldn't.
+            //
+            // See https://github.com/nvzqz/static-assertions-rs/issues/19 for
+            // more info.
+            struct ActualAssertImplAnyToken;
+            trait AssertImplAnyToken {}
+            impl AssertImplAnyToken for ActualAssertImplAnyToken {}
+            fn assert_impl_any_token<T: AssertImplAnyToken>(_: T) {}
+
+            $(let previous = {
+                struct Wrapper<T, N>(PhantomData<T>, N);
+
+                // If the method for this wrapper can't be called then the
+                // compiler will insert a deref and try again. This forwards the
+                // compiler's next attempt to the previous wrapper.
+                impl<T, N> Deref for Wrapper<T, N> {
+                    type Target = N;
+
+                    fn deref(&self) -> &Self::Target {
+                        &self.1
+                    }
+                }
+
+                // This impl is bounded on the `$t` trait, so the method can
+                // only be called if `$x` implements `$t`. This is why a new
+                // `Wrapper` is defined for each `previous`.
+                impl<T: $t, N> Wrapper<T, N> {
+                    fn _static_assertions_impl_any(&self) -> ActualAssertImplAnyToken {
+                        ActualAssertImplAnyToken
+                    }
+                }
+
+                Wrapper::<$x, _>(PhantomData, previous)
+            };)+
+
+            // Attempt to find the method that can actually be called. The found
+            // method must return a type that implements the sealed `Token`
+            // trait, this ensures that blanket trait methods can't cause this
+            // macro to compile.
+            assert_impl_any_token(previous._static_assertions_impl_any());
+        };
     };
 }
 
@@ -163,7 +218,7 @@ macro_rules! assert_impl_any {
 ///
 /// Note that the combination of all provided traits is required to not be
 /// implemented. If you want to check that none of multiple traits are
-/// implemented you should invoke [`assert_impl_not_any!`] instead.
+/// implemented you should invoke [`assert_not_impl_any!`] instead.
 ///
 /// # Examples
 ///
@@ -171,7 +226,7 @@ macro_rules! assert_impl_any {
 ///
 /// ```
 /// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl_not_all!(u32: From<u16>, Into<usize>);
+/// assert_not_impl_all!(u32: From<u16>, Into<usize>);
 /// ```
 ///
 /// The following example fails to compile since `u32` can be converted into
@@ -179,7 +234,7 @@ macro_rules! assert_impl_any {
 ///
 /// ```compile_fail
 /// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl_not_all!(u32: Into<u64>);
+/// assert_not_impl_all!(u32: Into<u64>);
 /// ```
 ///
 /// The following compiles because [`Cell`] is not both [`Sync`] _and_ [`Send`]:
@@ -188,7 +243,7 @@ macro_rules! assert_impl_any {
 /// # #[macro_use] extern crate static_assertions; fn main() {}
 /// use std::cell::Cell;
 ///
-/// assert_impl_not_all!(Cell<u32>: Sync, Send);
+/// assert_not_impl_all!(Cell<u32>: Sync, Send);
 /// ```
 ///
 /// But it is [`Send`], so this fails to compile:
@@ -196,33 +251,38 @@ macro_rules! assert_impl_any {
 /// ```compile_fail
 /// # #[macro_use] extern crate static_assertions; fn main() {}
 /// # std::cell::Cell;
-/// assert_impl_not_all!(Cell<u32>: Send);
+/// assert_not_impl_all!(Cell<u32>: Send);
 /// ```
 ///
 /// [`Send`]: https://doc.rust-lang.org/std/marker/trait.Send.html
 /// [`Sync`]: https://doc.rust-lang.org/std/marker/trait.Sync.html
-/// [`assert_impl_not_any!`]: macro.assert_impl_not_any.html
+/// [`assert_not_impl_any!`]: macro.assert_not_impl_any.html
 /// [`Cell`]: https://doc.rust-lang.org/std/cell/struct.Cell.html
 /// [blanket]: https://doc.rust-lang.org/book/ch10-02-traits.html#using-trait-bounds-to-conditionally-implement-methods
-#[macro_export(local_inner_macros)]
-macro_rules! assert_impl_not_all {
-    ($ty:ty: $($traits:path),+ $(,)?) => {
-        assert_impl!($ty: !( $( ($traits) )&+ ));
-    };
-}
-
-/// Asserts that the type does **not** implement _all_ of the given traits.
-///
-/// This macro has been deprecated in favor of
-/// [`assert_impl_not_all!`](macro.assert_impl_not_all.html).
-#[deprecated(
-    since = "1.2.0",
-    note = "Please use the 'assert_impl_not_all' macro instead"
-)]
-#[macro_export(local_inner_macros)]
+#[macro_export]
 macro_rules! assert_not_impl_all {
-    ($($t:tt)*) => {
-        assert_impl_not_all!($($t)*);
+    ($x:ty: $($t:path),+ $(,)?) => {
+        const _: fn() = || {
+            // Generic trait with a blanket impl over `()` for all types.
+            trait AmbiguousIfImpl<A> {
+                // Required for actually being able to reference the trait.
+                fn some_item() {}
+            }
+
+            impl<T: ?Sized> AmbiguousIfImpl<()> for T {}
+
+            // Used for the specialized impl when *all* traits in
+            // `$($t)+` are implemented.
+            #[allow(dead_code)]
+            struct Invalid;
+
+            impl<T: ?Sized $(+ $t)+> AmbiguousIfImpl<Invalid> for T {}
+
+            // If there is only one specialized trait impl, type inference with
+            // `_` can be resolved and this can compile. Fails to compile if
+            // `$x` implements `AmbiguousIfImpl<Invalid>`.
+            let _ = <$x as AmbiguousIfImpl<_>>::some_item;
+        };
     };
 }
 
@@ -233,7 +293,7 @@ macro_rules! assert_not_impl_all {
 ///
 /// This macro causes a compilation failure if any of the provided individual
 /// traits are implemented for the type. If you want to check that a combination
-/// of traits is not implemented you should invoke [`assert_impl_not_all!`]
+/// of traits is not implemented you should invoke [`assert_not_impl_all!`]
 /// instead. For single traits both macros behave the same.
 ///
 /// # Examples
@@ -243,14 +303,14 @@ macro_rules! assert_not_impl_all {
 ///
 /// ```
 /// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl_not_any!(u32: Into<usize>, Into<u8>);
+/// assert_not_impl_any!(u32: Into<usize>, Into<u8>);
 /// ```
 ///
 /// This is also good for simple one-off cases:
 ///
 /// ```
 /// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl_not_any!(&'static mut u8: Copy);
+/// assert_not_impl_any!(&'static mut u8: Copy);
 /// ```
 ///
 /// The following example fails to compile since `u32` can be converted into
@@ -258,128 +318,39 @@ macro_rules! assert_not_impl_all {
 ///
 /// ```compile_fail
 /// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl_not_any!(u32: Into<u64>, Into<u16>);
+/// assert_not_impl_any!(u32: Into<u64>, Into<u16>);
 /// ```
 ///
 /// [`Send`]: https://doc.rust-lang.org/std/marker/trait.Send.html
 /// [`Sync`]: https://doc.rust-lang.org/std/marker/trait.Sync.html
-/// [`assert_impl_not_all!`]: macro.assert_impl_not_all.html
+/// [`assert_not_impl_all!`]: macro.assert_not_impl_all.html
 /// [blanket]: https://doc.rust-lang.org/book/ch10-02-traits.html#using-trait-bounds-to-conditionally-implement-methods
-#[macro_export(local_inner_macros)]
-macro_rules! assert_impl_not_any {
-    ($ty:ty: $($traits:path),+ $(,)?) => {
-        assert_impl!($ty: !( $( ($traits) )|+ ));
-    };
-}
-
-/// Asserts that the type does **not** implement _any_ of the given traits.
-///
-/// This macro has been deprecated in favor of
-/// [`assert_impl_not_any!`](macro.assert_impl_not_any.html).
-#[deprecated(
-    since = "1.2.0",
-    note = "Please use the 'assert_impl_not_any' macro instead"
-)]
-#[macro_export(local_inner_macros)]
+#[macro_export]
 macro_rules! assert_not_impl_any {
-    ($($t:tt)*) => {
-        assert_impl_not_any!($($t)*);
-    };
-}
-
-/// Asserts that the type implements a logical trait expression.
-///
-/// This macro causes a compilation failure if the expression is not satisfied.
-///
-/// See [`does_impl!`](macro.does_impl.html) for simply getting a [`bool`] from
-/// this condition without asserting it.
-///
-/// # Syntax
-///
-/// ```skip
-/// assert_impl!(<type>: <trait_expr>);
-/// assert_impl!(for(<type>: <bounds>) <type>: <trait_expr>);
-/// ```
-///
-/// where:
-///
-/// - `<type>` is a type (that must not depend on a generic parameter)
-///
-/// - `<trait_expr>` is an expression made out of trait names, combined with `!`
-///   for negation, `&` for conjunction, `|` for disjunction and parentheses for
-///   grouping.
-///
-/// - `<bounds>` is a trait bounds expression.
-///
-/// For technical reasons:
-///
-/// - Traits (like `Into<u8>`) that are not a single identifier must be
-///   surrounded by parentheses.
-///
-/// - The usual operator priority is not respected: `x & y | z` is parsed as
-///   `x & (y | z)`.
-///
-/// # Examples
-///
-/// If `u32` were to implement `Into` conversions for `usize` _and_ for `u8`,
-/// the following would fail to compile:
-///
-/// ```
-/// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl!(u32: !((Into<usize>) & (Into<u8>)));
-/// ```
-///
-/// Check that a type is [`Send`] but not [`Sync`].
-///
-/// ```
-/// # #[macro_use] extern crate static_assertions; fn main() {}
-/// use std::cell::Cell;
-///
-/// assert_impl!(Cell<u32>: Send & !Sync);
-/// ```
-///
-/// Check simple one-off cases:
-///
-/// ```
-/// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl!(&'static mut u8: !Copy);
-/// ```
-///
-/// Check that a type is _always_ [`Clone`] even when its parameter isn't:
-///
-/// ```
-/// # #[macro_use] extern crate static_assertions; fn main() {}
-/// use std::rc::Rc;
-///
-/// assert_impl!(for(T) Rc<T>: Clone);
-/// ```
-///
-/// The following example fails to compile since `u64` cannot be converted into
-/// either `u32` or `u16`:
-///
-/// ```compile_fail
-/// # #[macro_use] extern crate static_assertions; fn main() {}
-/// assert_impl!(u64: (Into<u32>) | (Into<u16>));
-/// ```
-///
-/// [`bool`]: https://doc.rust-lang.org/std/primitive.bool.html
-/// [`Send`]: https://doc.rust-lang.org/std/marker/trait.Send.html
-/// [`Sync`]: https://doc.rust-lang.org/std/marker/trait.Sync.html
-/// [`Clone`]: https://doc.rust-lang.org/std/clone/trait.Clone.html
-#[macro_export(local_inner_macros)]
-macro_rules! assert_impl {
-    (for($($generic:tt)*) $ty:ty: $($rest:tt)*) => {
-        const _: () = {
-            fn assert_impl<$($generic)*>() {
-                // Construct an expression using `True`/`False` and their
-                // operators, that corresponds to the provided expression.
-                let _: $crate::True = $crate::_does_impl!($ty: $($rest)*);
+    ($x:ty: $($t:path),+ $(,)?) => {
+        const _: fn() = || {
+            // Generic trait with a blanket impl over `()` for all types.
+            trait AmbiguousIfImpl<A> {
+                // Required for actually being able to reference the trait.
+                fn some_item() {}
             }
+
+            impl<T: ?Sized> AmbiguousIfImpl<()> for T {}
+
+            // Creates multiple scoped `Invalid` types for each trait `$t`, over
+            // which a specialized `AmbiguousIfImpl<Invalid>` is implemented for
+            // every type that implements `$t`.
+            $({
+                #[allow(dead_code)]
+                struct Invalid;
+
+                impl<T: ?Sized + $t> AmbiguousIfImpl<Invalid> for T {}
+            })+
+
+            // If there is only one specialized trait impl, type inference with
+            // `_` can be resolved and this can compile. Fails to compile if
+            // `$x` implements any `AmbiguousIfImpl<Invalid>`.
+            let _ = <$x as AmbiguousIfImpl<_>>::some_item;
         };
-    };
-    ($ty:ty: $($rest:tt)*) => {
-        // Construct an expression using `True`/`False` and their operators,
-        // that corresponds to the provided expression.
-        const _: $crate::True = $crate::_does_impl!($ty: $($rest)*);
     };
 }
