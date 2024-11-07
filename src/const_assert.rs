@@ -48,18 +48,15 @@
 /// ```
 ///
 /// [static_assert]: http://en.cppreference.com/w/cpp/language/static_assert
-#[macro_export(local_inner_macros)]
+#[macro_export]
 macro_rules! const_assert {
     ($x:expr $(,)?) => {
-        const _: $crate::True = _to_bool!($x);
+        #[allow(unknown_lints, eq_op)]
+        const _: [(); 0 - !{ const ASSERT: bool = $x; ASSERT } as usize] = [];
     };
 }
 
 /// Asserts that constants are equal in value.
-///
-/// Use [`const_assert_eq_usize!`](macro.const_assert_eq_usize.html) for better
-/// error messages when asserting
-/// [`usize`](https://doc.rust-lang.org/std/primitive.usize.html) equality.
 ///
 /// # Examples
 ///
@@ -67,7 +64,7 @@ macro_rules! const_assert {
 ///
 /// ```
 /// # #[macro_use] extern crate static_assertions; fn main() {}
-/// const TWO: i32 = 2;
+/// const TWO: usize = 2;
 ///
 /// const_assert_eq!(TWO * TWO, TWO + TWO);
 /// ```
@@ -80,22 +77,8 @@ macro_rules! const_assert {
 /// ```
 #[macro_export(local_inner_macros)]
 macro_rules! const_assert_eq {
-    ($x:expr, $($y:expr),+ $(,)?) => {
-        const_assert!($($x == $y)&&+);
-    };
-}
-
-/// Asserts that constants of type
-/// [`usize`](https://doc.rust-lang.org/std/primitive.usize.html) are equal in
-/// value.
-///
-/// This is equivalent to [`const_assert_eq!`](macro.const_assert_eq.html) but
-/// allows for inspecting the values in error messages.
-#[macro_export]
-macro_rules! const_assert_eq_usize {
-    ($x:expr, $($y:expr),+ $(,)?) => {
-        // Assigned instance must match the annotated type or else it will fail.
-        $(const _: [(); $x] = [(); $y];)+
+    ($x:expr, $y:expr $(,)?) => {
+        const_assert!($x == $y);
     };
 }
 
@@ -120,59 +103,7 @@ macro_rules! const_assert_eq_usize {
 /// ```
 #[macro_export(local_inner_macros)]
 macro_rules! const_assert_ne {
-    ($x:expr, $($y:expr),+ $(,)?) => {
-        const_assert!($($x != $y)&&+);
-    };
-}
-
-/// Asserts that constants are less than each other.
-#[macro_export(local_inner_macros)]
-macro_rules! const_assert_lt {
-    ($x:expr, $($y:expr),+ $(,)?) => {
-        const_assert_lt!(@build $x, $($y),+);
-    };
-    (@build $x:expr) => {};
-    (@build $x:expr, $($y:expr),+) => {
-        const_assert!($x < _head!($($y),+));
-        const_assert_lt!(@build $($y),+);
-    };
-}
-
-/// Asserts that constants are less than or equal to each other.
-#[macro_export(local_inner_macros)]
-macro_rules! const_assert_le {
-    ($x:expr, $($y:expr),+ $(,)?) => {
-        const_assert_le!(@build $x, $($y),+);
-    };
-    (@build $x:expr) => {};
-    (@build $x:expr, $($y:expr),+) => {
-        const_assert!($x <= _head!($($y),+));
-        const_assert_le!(@build $($y),+);
-    };
-}
-
-/// Asserts that constants are greater than each other.
-#[macro_export(local_inner_macros)]
-macro_rules! const_assert_gt {
-    ($x:expr, $($y:expr),+ $(,)?) => {
-        const_assert_gt!(@build $x, $($y),+);
-    };
-    (@build $x:expr) => {};
-    (@build $x:expr, $($y:expr),+) => {
-        const_assert!($x > _head!($($y),+));
-        const_assert_gt!(@build $($y),+);
-    };
-}
-
-/// Asserts that constants are less than or equal to each other.
-#[macro_export(local_inner_macros)]
-macro_rules! const_assert_ge {
-    ($x:expr, $($y:expr),+ $(,)?) => {
-        const_assert_ge!(@build $x, $($y),+);
-    };
-    (@build $x:expr) => {};
-    (@build $x:expr, $($y:expr),+) => {
-        const_assert!($x >= _head!($($y),+));
-        const_assert_ge!(@build $($y),+);
+    ($x:expr, $y:expr $(,)?) => {
+        const_assert!($x != $y);
     };
 }

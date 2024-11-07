@@ -4,8 +4,8 @@
 //!     <a href="https://crates.io/crates/static_assertions">
 //!         <img src="https://img.shields.io/crates/d/static_assertions.svg" alt="Downloads">
 //!     </a>
-//!     <a href="https://github.com/nvzqz/static-assertions-rs/actions?query=workflow%3ACI">
-//!         <img src="https://github.com/nvzqz/static-assertions-rs/workflows/CI/badge.svg" alt="Build Status">
+//!     <a href="https://travis-ci.org/nvzqz/static-assertions-rs">
+//!         <img src="https://travis-ci.org/nvzqz/static-assertions-rs.svg?branch=master" alt="Build Status">
 //!     </a>
 //!     <img src="https://img.shields.io/badge/rustc-^1.37.0-blue.svg" alt="rustc ^1.37.0">
 //!     <br><br>
@@ -32,7 +32,6 @@
 //! and this to your crate root (`main.rs` or `lib.rs`):
 //!
 //! ```
-//! # #[allow(unused_imports)]
 //! #[macro_use]
 //! extern crate static_assertions;
 //! # fn main() {}
@@ -45,20 +44,6 @@
 //! extern crate static_assertions as sa;
 //!
 //! sa::const_assert!(true);
-//! ```
-//!
-//! ## Procedural Extensions
-//!
-//! As an extension crate [`proc_static_assertions`] adds a number of new
-//! assertions to this. These are implemented as [procedural macros], hence the
-//! "proc" prefix. As a result, they have a bit more visibility over what's
-//! being asserted over than normal macros would.
-//!
-//! It can be enabled via the `proc` feature flag in your [`Cargo.toml`]:
-//!
-//! ```toml
-//! [dependencies]
-//! static_assertions = { version = "1.1.0", features = ["proc"] }
 //! ```
 //!
 //! # Examples
@@ -85,61 +70,31 @@
 //!     <img src="https://buymecoffee.intm.org/img/button-paypal-white.png" alt="Buy me a coffee" height="35">
 //! </a>
 //!
-//! [`proc_static_assertions`]: https://docs.rs/proc_static_assertions
-//! [procedural macros]: https://doc.rust-lang.org/book/ch19-06-macros.html#procedural-macros-for-generating-code-from-attributes
 //! [Rust 1.37]: https://blog.rust-lang.org/2019/08/15/Rust-1.37.0.html
 //! [2018]: https://blog.rust-lang.org/2018/12/06/Rust-1.31-and-rust-2018.html#rust-2018
 //! [crate]: https://crates.io/crates/static_assertions
 //! [compile-time]: https://en.wikipedia.org/wiki/Compile_time
 //! [`Cargo.toml`]: https://doc.rust-lang.org/cargo/reference/manifest.html
 
-#![deny(missing_docs, unused_macros)]
-#![doc(
-    html_root_url = "https://docs.rs/static_assertions/1.1.0",
-    html_logo_url = "https://raw.githubusercontent.com/nvzqz/static-assertions-rs/assets/Icon.png",
-    test(attr(deny(warnings), allow(dead_code)))
-)]
+#![doc(html_root_url = "https://docs.rs/static_assertions/1.1.0")]
+#![doc(html_logo_url = "https://raw.githubusercontent.com/nvzqz/static-assertions-rs/assets/Icon.png")]
+
 #![no_std]
+
+#![deny(unused_macros)]
 
 #[cfg(android_dylib)]
 extern crate std;
 
-#[cfg(feature = "proc_static_assertions")]
-extern crate proc_static_assertions;
-#[cfg(feature = "proc_static_assertions")]
-pub use proc_static_assertions::assert;
-
-// This module should never be used publicly and is not part of this crate's
-// semver requirements.
 #[doc(hidden)]
 pub extern crate core as _core;
 
-mod assert_align;
 mod assert_cfg;
+mod assert_eq_align;
+mod assert_eq_size;
 mod assert_fields;
 mod assert_impl;
 mod assert_obj_safe;
-mod assert_size;
 mod assert_trait;
 mod assert_type;
 mod const_assert;
-mod does_impl;
-
-// Utility macros.
-//
-// These macros should also never be used publicly and are not part of this
-// crate's semver requirements.
-mod util;
-
-// Type-level booleans.
-//
-// This module should never be used publicly and is not part of this crate's
-// semver requirements.
-#[doc(hidden)]
-#[path = "bool.rs"]
-pub mod _bool;
-
-// These types should also never be used publicly and are not part of this
-// crate's semver requirements.
-#[doc(hidden)]
-pub use _bool::{False, True};
